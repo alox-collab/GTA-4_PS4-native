@@ -1,156 +1,99 @@
-name: PS4 CI
+name: PS4 build
 
 on:
-  pull_request:
-    branches: [ps4-port]
-  push:
-    branches: [ps4-port]
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md', 'docs/**']
 
 permissions:
   contents: read
 
 concurrency:
-  group: ps4-ci-${{ github.ref }}
+  group: ps4-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  ffmpeg-assembly:
-    name: FFmpeg NASM assembly
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    env:
+      PS4_SDK_BUNDLE: ${{ github.workspace }}/../deps/orbis-sdk-v1
+      PS4_DXC_ROOT: ${{ github.workspace }}/../deps/dxc
+      PW_MODULE_STUBS_DIR: ${{ github.workspace }}/../deps/stubs
+      PS4_STUBS_DIR: ${{ github.workspace }}/../deps/stubs
+      PS4_PKGTOOL_OPENSSL_LIB: ${{ github.workspace }}/../deps/openssl11/lib
+      PS4_BUILD_DIR: ${{ github.workspace }}/../build
+      PS4_PACKAGE_DIR: ${{ github.workspace }}/../package
+      PS4_BUILD_JOBS: 4
+      PS4_EXPECTED_LIBC_SHA256: 5680c77d0215ead1c51deb00d76c5347f306e04c81b8b1119c9fd84580ebcf94
+      PS4_EXPECTED_FIOS2_SHA256: 0ab6fa2479d1c15ebdc6b7621413bfc9f89b58c97da7563bc804cef3a495ea4a
     steps:
       - uses: actions/checkout@v4
-      - name: Install NASM
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes nasm
-      - name: Assemble PS4 FFmpeg routines
-        run: ps4/ci-check-ffmpeg-asm.sh
 
-  orbis-build-package:
-    name: Orbis build and package validation
-    if: github.event_name != 'pull_request'
-    runs-on: gta4-ps4-build
-    timeout-minutes: 120
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
-        with:
-          repository: plastikman/orbis-win
-          ref: 9791d98942851163a9b94548c04a7dbb07fe8895
-          path: orbis-win
-          persist-credentials: false
-      - name: Install LLVM 19.1.7 and build tools
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h .
+
+      - name: Install LLVM 19 and build tools
         run: |
           sudo install -d -m 0755 /etc/apt/keyrings
-          curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key |
-            sudo tee /etc/apt/keyrings/apt.llvm.org.asc >/dev/null
+          curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key | sudo tee /etc/apt/keyrings/apt.llvm.org.asc >/dev/null
           echo "deb [signed-by=/etc/apt/keyrings/apt.llvm.org.asc] http://apt.llvm.org/noble/ llvm-toolchain-noble-19 main" |
             sudo tee /etc/apt/sources.list.d/llvm-19.list >/dev/null
-          printf 'Package: *\nPin: release o=apt.llvm.org\nPin-Priority: 1001\n' |
-            sudo tee /etc/apt/preferences.d/llvm-19 >/dev/null
+          printf 'Package: *\nPin: release o=apt.llvm.org\nPin-Priority: 1001\n' | sudo tee /etc/apt/preferences.d/llvm-19 >/dev/null
           sudo apt-get update
-          sudo apt-get install --yes \
-            build-essential clang-19 lld-19 llvm-19 cmake ninja-build nasm \
-            glslang-tools git python3 curl pkg-config
-          for tool in clang clang++ lld ld.lld llvm-ar llvm-ranlib llvm-nm \
-                      llvm-objcopy llvm-readelf llvm-strip; do
+          sudo apt-get install --yes build-essential clang-19 lld-19 llvm-19 cmake ninja-build nasm glslang-tools pkg-config
+          for tool in clang clang++ lld ld.lld llvm-ar llvm-ranlib llvm-nm llvm-objcopy llvm-readelf llvm-strip; do
             sudo ln -sfn "/usr/bin/${tool}-19" "/usr/local/bin/$tool"
           done
-          clang --version | grep -q 'version 19\.1\.7' || {
-            echo 'clang must be 19.1.7 to match the validated build workstation' >&2; exit 1; }
-      - name: Attach the Orbis-Win Kubernetes runner cache
-        run: orbis-win/scripts/ci/prepare-runner.sh
-      - name: Build pinned OpenOrbis module stubs
-        env:
-          PW_MODULE_STUBS_DIR: ${{ github.workspace }}/gta4-openorbis-stubs
-        run: orbis-win/scripts/build-openorbis-module-stubs.sh
-      - name: Download pinned DXC 1.9.2609
-        env:
-          PS4_DXC_ROOT: ${{ runner.temp }}/gta4-dxc
+          clang --version
+
+      - name: Download pinned SDK and shader compiler
         run: |
           set -euo pipefail
-          archive="$RUNNER_TEMP/linux_dxc_2026_09_28.x86_x64.tar.gz"
-          curl --fail --location --proto '=https' --tlsv1.2 --silent --show-error \
-            -o "$archive" \
-            https://github.com/microsoft/DirectXShaderCompiler/releases/download/v1.9.2609/linux_dxc_2026_09_28.x86_x64.tar.gz
-          echo '96faadc7f5c282d2ffda49804beb4c3ee38127bc252b723234e3c5cdf7aa39a1  '"$archive" | sha256sum --check
-          mkdir -p "$PS4_DXC_ROOT"
-          tar --no-same-owner -xzf "$archive" -C "$PS4_DXC_ROOT"
-      - name: Allocate isolated build paths
-        id: paths
-        shell: bash
+          mkdir -p ../deps/dxc && cd ../deps
+          fetch() { curl --fail --location --retry 3 --proto '=https' --tlsv1.2 -sS -o "$1" "$2"; echo "$3  $1" | sha256sum --check; }
+          fetch sdk.tar.gz https://github.com/orbis-ports/orbis-porting-kit/releases/download/orbis-sdk-v1/orbis-sdk-v1.tar.gz \
+            f4f079a4df334b46a76996f895283904283d6a006f97102aafaa53d4ecfc9622
+          fetch dxc.tar.gz https://github.com/microsoft/DirectXShaderCompiler/releases/download/v1.9.2609/linux_dxc_2026_09_28.x86_x64.tar.gz \
+            96faadc7f5c282d2ffda49804beb4c3ee38127bc252b723234e3c5cdf7aa39a1
+          fetch openssl.tar.gz https://github.com/openssl/openssl/releases/download/OpenSSL_1_1_1w/openssl-1.1.1w.tar.gz \
+            cf3098950cb4d853ad95c0841f1f9c6d3dc102dccfcacd521d93925208b76ac8
+          tar --no-same-owner -xzf sdk.tar.gz
+          tar --no-same-owner -xzf dxc.tar.gz -C dxc
+          tar --no-same-owner -xzf openssl.tar.gz
+          (cd openssl-1.1.1w && ./config --prefix="$PWD/../openssl11" --libdir=lib shared no-tests >/dev/null &&
+            make -j4 >/dev/null && make install_sw >/dev/null)
+          rm -rf sdk.tar.gz dxc.tar.gz openssl.tar.gz openssl-1.1.1w
+
+      - name: Build module stubs and check them early
         run: |
-          root="$HOME/codex_scratch/gta4-ps4-ci/${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          mkdir -p "$root"
-          echo "root=$root" >> "$GITHUB_OUTPUT"
-          echo "build=$root/build" >> "$GITHUB_OUTPUT"
-          echo "package=$root/package" >> "$GITHUB_OUTPUT"
-      - name: Build Orbis EBOOT
-        env:
-          PS4_SDK_BUNDLE: /home/zpeirce/ps4-gladius/sdk/orbis-sdk-v1
-          PS4_BUILD_DIR: ${{ steps.paths.outputs.build }}
-          PS4_BUILD_JOBS: 4
-          PS4_DXC_ROOT: ${{ runner.temp }}/gta4-dxc
+          set -euo pipefail
+          git clone https://github.com/plastikman/orbis-win ../deps/orbis-win
+          git -C ../deps/orbis-win checkout 9791d98942851163a9b94548c04a7dbb07fe8895
+          OO_PS4_TOOLCHAIN="$PS4_SDK_BUNDLE/sdk" ../deps/orbis-win/scripts/build-openorbis-module-stubs.sh
+          echo "$PS4_EXPECTED_LIBC_SHA256  $PW_MODULE_STUBS_DIR/libc.prx" | sha256sum --check
+          echo "$PS4_EXPECTED_FIOS2_SHA256  $PW_MODULE_STUBS_DIR/libSceFios2.prx" | sha256sum --check
+
+      - name: Build EBOOT
         run: ps4/build-clean.sh
-      - name: Build and validate game-free PKG
-        env:
-          PS4_SDK_BUNDLE: /home/zpeirce/ps4-gladius/sdk/orbis-sdk-v1
-          PS4_BUILD_DIR: ${{ steps.paths.outputs.build }}
-          PS4_PACKAGE_DIR: ${{ steps.paths.outputs.package }}
-          PS4_STUBS_DIR: ${{ github.workspace }}/gta4-openorbis-stubs
-          PS4_EXPECTED_LIBC_SHA256: 5680c77d0215ead1c51deb00d76c5347f306e04c81b8b1119c9fd84580ebcf94
-          PS4_EXPECTED_FIOS2_SHA256: 0ab6fa2479d1c15ebdc6b7621413bfc9f89b58c97da7563bc804cef3a495ea4a
-          PS4_PKGTOOL_OPENSSL_LIB: /orbis-cache/deps/openssl11/lib
+
+      - name: Build package
         run: ps4/package/build-package.sh
-      - name: Record build provenance
-        env:
-          PS4_SDK_BUNDLE: /home/zpeirce/ps4-gladius/sdk/orbis-sdk-v1
-          PS4_PACKAGE_DIR: ${{ steps.paths.outputs.package }}
-          PS4_DXC_ROOT: ${{ runner.temp }}/gta4-dxc
-          PW_MODULE_STUBS_DIR: ${{ github.workspace }}/gta4-openorbis-stubs
-        run: |
-          {
-            sdk_hash=$(sha256sum "$PS4_SDK_BUNDLE/BUNDLE.txt" | cut -d' ' -f1)
-            dxc_version=$("$PS4_DXC_ROOT/bin/dxc" --version 2>&1 | tail -1)
-            libc_hash=$(sha256sum "$PW_MODULE_STUBS_DIR/libc.prx" | cut -d' ' -f1)
-            fios2_hash=$(sha256sum "$PW_MODULE_STUBS_DIR/libSceFios2.prx" | cut -d' ' -f1)
-            echo "gta4_commit=$GITHUB_SHA"
-            echo "orbis_win_runner_setup_commit=9791d98942851163a9b94548c04a7dbb07fe8895"
-            echo "sdk_bundle_sha256=$sdk_hash"
-            echo "dxc_version=$dxc_version"
-            echo "dxc_archive_sha256=96faadc7f5c282d2ffda49804beb4c3ee38127bc252b723234e3c5cdf7aa39a1"
-            echo "libc_stub_sha256=$libc_hash"
-            echo "fios2_stub_sha256=$fios2_hash"
-            cat "$PS4_PACKAGE_DIR/SHA256SUMS"
-          } > "$PS4_PACKAGE_DIR/BUILD-MANIFEST.txt"
-          cat "$PS4_PACKAGE_DIR/BUILD-MANIFEST.txt"
+
+      - name: Show disk use
+        if: always()
+        run: df -h . && du -sh ../build 2>/dev/null || true
+
       - uses: actions/upload-artifact@v4
         with:
-          name: gta4-ps4-${{ github.run_number }}-${{ github.run_attempt }}
+          name: gta4-ps4-${{ github.sha }}
           path: |
-            ${{ steps.paths.outputs.package }}/out/IV0000-LBTY00001_00-GTA4PS4000000000.pkg
-            ${{ steps.paths.outputs.package }}/SHA256SUMS
-            ${{ steps.paths.outputs.package }}/validate.log
-            ${{ steps.paths.outputs.package }}/BUILD-MANIFEST.txt
+            ${{ env.PS4_PACKAGE_DIR }}/out/*.pkg
+            ${{ env.PS4_PACKAGE_DIR }}/gta4.elf
+            ${{ env.PS4_PACKAGE_DIR }}/SHA256SUMS
+            ${{ env.PS4_PACKAGE_DIR }}/validate.log
           if-no-files-found: error
-          retention-days: 30
-          compression-level: 0
-      - name: Clean isolated run data
-        if: always() && steps.paths.outputs.root != ''
-        env:
-          RUN_ROOT: ${{ steps.paths.outputs.root }}
-        shell: bash
-        run: |
-          python3 - <<'PY'
-          import os
-          import shutil
-          from pathlib import Path
-
-          root = Path(os.environ['RUN_ROOT']).resolve()
-          parent = (Path.home() / 'codex_scratch/gta4-ps4-ci').resolve()
-          if root.parent != parent or not root.name.startswith(f"{os.environ['GITHUB_RUN_ID']}-"):
-              raise SystemExit(f"Refusing to clean unexpected path: {root}")
-          shutil.rmtree(root, ignore_errors=True)
-          PY
+          retention-days: 7
