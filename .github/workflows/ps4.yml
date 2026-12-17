@@ -87,13 +87,14 @@ jobs:
         if: always()
         run: df -h . && du -sh ../build 2>/dev/null || true
 
+      - name: Collect output files
+        run: |
+          mkdir -p artifact
+          cp "$PS4_PACKAGE_DIR"/out/IV0000-*.pkg "$PS4_PACKAGE_DIR"/gta4.elf "$PS4_PACKAGE_DIR"/SHA256SUMS "$PS4_PACKAGE_DIR"/validate.log artifact/
+
       - uses: actions/upload-artifact@v4
         with:
           name: gta4-ps4-${{ github.sha }}
-          path: |
-            ${{ env.PS4_PACKAGE_DIR }}/out/*.pkg
-            ${{ env.PS4_PACKAGE_DIR }}/gta4.elf
-            ${{ env.PS4_PACKAGE_DIR }}/SHA256SUMS
-            ${{ env.PS4_PACKAGE_DIR }}/validate.log
+          path: artifact/
           if-no-files-found: error
           retention-days: 7
