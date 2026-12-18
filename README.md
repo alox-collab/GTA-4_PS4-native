@@ -52,6 +52,7 @@ At 30 FPS the frame budget is 33.33 ms; at 60 FPS it is 16.67 ms. The CPU-side w
 - [Research register](docs/RESEARCH_REGISTER.md) — what is measured, estimated, unverified or rejected.
 - [Recompiler and CPU analysis](docs/RECOMPILER_CPU_ANALYSIS.md) — guest-code translation versus runtime execution costs.
 - [Benchmark protocol](docs/BENCHMARK_PROTOCOL.md) — controlled console testing and evidence requirements.
+- [PS4 diagnostics and trace guide](docs/PS4_DIAGNOSTICS_AND_TRACE.md) — hitch/hang watchers, thread sampling, output channels and open verification items.
 - [Reference repositories](docs/REFERENCE_REPOSITORIES.md) — how upstream and related projects are used.
 - [PS4 build instructions](ps4/BUILD.md) — supported clean build.
 - [PS4 handoff](ps4/HANDOFF-2026-11-02.md) — dated console/build history; read the latest dated entry first.
