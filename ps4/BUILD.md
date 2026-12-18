@@ -1,43 +1,84 @@
 # Building GTA IV for PS4
 
-The PS4 target uses the Graine/ReXGlue application and the Orbis RADV bundle
-already used by `ps4-gladius`. The bundle keeps the OpenOrbis SDK, matching
-Mesa headers, RADV archive, and Vulkan entry point shim together.
+The PS4 target uses the Graine/ReXGlue application and the Orbis RADV/Vulkan
+bundle. The target is configured for the PS4's AMD Jaguar CPU
+(`-march=btver2`, AVX disabled); see [CMakeLists.txt](CMakeLists.txt) for the
+actual target flags and platform checks.
 
-The supported clean-build host is Linux x86-64 with Git, CMake 3.25 or newer,
-Ninja, NASM 2.16 or newer, Python 3, and `sha256sum`. The Orbis SDK and host
-shader compiler are external inputs; their pinned locations and fingerprints
-are checked by the script. Packaging additionally needs OpenSSL 1.1 for
-`PkgTool.Core`.
+## Supported clean build
 
-From a fresh checkout, run:
+The documented clean-build host is Linux x86-64. Required host tools include
+Git, CMake, Ninja, NASM, Python 3, curl and sha256sum. The Orbis SDK bundle,
+host DXC, module stubs and package tool are external inputs. Their expected
+fingerprints are checked by the scripts; do not silently replace them.
+
+From a fresh checkout:
 
 ```sh
 ps4/build-clean.sh
 ```
 
-This initializes the glue submodules and XenosRecomp's required dependencies,
-applies the committed PS4 patches, configures CMake, and builds with one job
-by default. Set `PS4_SDK_BUNDLE`,
-`PS4_BUILD_DIR`, or `PS4_BUILD_JOBS` (1 to 4) to override the defaults. On this
-7 GB host, keep `PS4_BUILD_JOBS=1` for a clean build. The toolchain creates
-`$PS4_BUILD_DIR/glue/gta4-recomp/eboot.bin` and the matching unstripped `gta4`
-ELF used for symbolization.
-The script also downloads and verifies zlib 1.3.1 headers into the build tree;
-the Orbis bundle supplies the matching `libz.a` but does not include those
-headers.
-The build also uses the pinned host DXC under `~/codex_scratch/gta4-ps4-deps/dxc`
-(`PS4_DXC_ROOT` to override). Temporary shader files are placed under the
-build directory, outside `/tmp`.
+The script initializes the required submodules, applies the committed PS4
+patches, verifies the SDK bundle and DXC files, obtains the pinned zlib
+headers, configures the PS4 CMake project and builds target `gta4`. Set
+`PS4_SDK_BUNDLE`, `PS4_BUILD_DIR`, `PS4_DXC_ROOT`, `PS4_TMP_DIR` or
+`PS4_BUILD_JOBS` to override defaults. `PS4_BUILD_JOBS` accepts 1–4; on a
+memory-constrained host, start with one job. Do not increase parallelism
+without observing peak memory and build stability.
 
-GitHub Actions runs a NASM assembly check on pull requests. The full Orbis
-build and game-free package validation run on pushes to `ps4-port` using the
-`gta4-ps4-build` Kubernetes runner. The workflow checks out the pinned
-Orbis-Win runner setup, attaches its `/orbis-cache` SDK and dependencies,
-downloads the pinned DXC archive, and builds the OpenOrbis stubs. Fork pull
-requests run only on GitHub-hosted runners.
+The build produces two different executables:
 
-To make a package, see [package/README.md](package/README.md). The installed
-Xbox 360 game data lives separately at `/data/LibertyRecomp/game` on the
-console. Never package the host `gta4` ELF or any `game/` files. See
-[the current PS4 handoff](HANDOFF-2026-11-02.md) for console status.
+- `glue/gta4-recomp/eboot.bin`: the Orbis executable for the PS4 package.
+- `glue/gta4-recomp/gta4`: the host-side ELF used for host/emulator tooling and
+  symbolization.
+
+**Never package the host ELF as `eboot.bin`.** See [AGENTS.md](../AGENTS.md)
+for the required hash comparison and package rules.
+
+## Package
+
+See [package/README.md](package/README.md). In summary:
+
+1. Build the Orbis EBOOT.
+2. Stage only the approved package inputs and the Orbis EBOOT.
+3. Verify the GP4 manifest has no game-data entries and exactly matches staged
+   files.
+4. Confirm the staged EBOOT matches the generated Orbis EBOOT.
+5. Build with `PkgTool.Core pkg_build`.
+6. Run `PkgTool.Core pkg_validate --verbose`; do not distribute a failed PKG.
+7. Keep the matching unstripped ELF and SHA-256 manifest with the build record.
+
+The package must not include Xbox 360 game data. Game files remain user-provided
+and local to the console under `/data/LibertyRecomp/game`.
+
+## GitHub Actions
+
+The current workflow is [`.github/workflows/ps4.yml`](../.github/workflows/ps4.yml):
+
+- Triggers on manual `workflow_dispatch` and pushes to `main` (except changes
+  matching the workflow's Markdown/docs path exclusions).
+- Runs on `ubuntu-24.04` hosted runners.
+- Installs the pinned LLVM 19 toolchain and build utilities.
+- Downloads checksum-pinned Orbis SDK, DXC and OpenSSL 1.1 archives.
+- Checks out a pinned `orbis-win` revision and builds module stubs, then checks
+  the expected stub hashes.
+- Runs `ps4/build-clean.sh` and `ps4/package/build-package.sh`.
+- Uploads the PKG, host ELF, SHA256SUMS and package validation log as a
+  short-retention workflow artifact.
+
+A successful workflow establishes that the configured build and package steps
+completed in CI. It does **not** establish that the package boots or runs
+correctly on a physical PS4, nor does it establish any FPS result. Console
+validation must be recorded separately with the exact source revision and
+matching EBOOT/ELF hashes.
+
+## Troubleshooting and provenance
+
+- Preserve the SDK fingerprint checks and module-stub hashes.
+- Do not use a profile with an ELF from a different EBOOT.
+- If the renderer or a header it includes is rebuilt on a low-memory host,
+  follow the conservative build parallelism guidance in [AGENTS.md](../AGENTS.md).
+- Record toolchain versions, submodule SHAs, non-default flags and output
+  hashes for every published build.
+- Never commit game data, keys, saves, console identifiers or proprietary
+  binaries.
