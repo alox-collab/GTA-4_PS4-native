@@ -13,6 +13,17 @@ This document separates measured observations from estimates and hypotheses. His
 | Package safety requires Orbis EBOOT, not host ELF | Confirmed project rule | `AGENTS.md`, `ps4/BUILD.md` |
 | Xbox 360 game data must remain outside the package | Confirmed project rule | `AGENTS.md`, `ps4/BUILD.md` |
 | Controller feature documentation exists | Confirmed | `docs/SONY_CONTROLLER_FEATURES.md` |
+| PS4 hitch watcher checks for a missing present for at least 300 ms after 900 presents, with a 20 s sampling cooldown | Confirmed in inspected source | `Ps5HitchWatch()` in `windowed_app_main_sdl.cpp`; see [diagnostics guide](PS4_DIAGNOSTICS_AND_TRACE.md) |
+| PS4 hang monitor checks registered waits and can request up to two thread snapshots at nominal 30 s / 60 s no-present ticks | Confirmed in inspected source | `Ps5DiagMonitor()` in `windowed_app_main_sdl.cpp`; see [diagnostics guide](PS4_DIAGNOSTICS_AND_TRACE.md) |
+| Direct guest-trace writers use `/data/LibertyRecomp/logs/gta4-guest-trace.txt` | Confirmed for inspected direct-write call sites only | `memory_ps4.cpp`, selected `graphics_system.cpp` paths |
+| `SampleAllThreads()` conditionally forwards text to `g_trace_sink` | Confirmed; sink destination unresolved | `ps5_diag.cpp`; registration and destination still require verification |
+| Repository PS4 config sets `ps4_cpu_sampler = false` | Confirmed as a file value; effective console override unverified | `ps4/configs/native.toml` |
+
+## PS4 diagnostics interpretation
+
+The hitch watcher, prolonged-hang monitor, periodic CPU sampler and detailed native renderer profiler are separate mechanisms. They have different triggers, overheads and output paths. A thread snapshot is not a continuous profile, an FPS counter is not a CPU profile, and a profiling-enabled run is not directly comparable to a normal gameplay run.
+
+The direct guest-trace path is distinct from the historical general REX log directory. The conditional `g_trace_sink` destination has not yet been verified, so do not claim that every `SampleAllThreads()` line is present in the guest trace. See [PS4 diagnostics and trace guide](PS4_DIAGNOSTICS_AND_TRACE.md) for trigger conditions, path distinctions and unresolved checks.
 
 ## Historical console/profile observations
 
@@ -32,7 +43,7 @@ The phrase "translation cost" can refer to several different things:
 1. Offline/static recompilation or code generation.
 2. Runtime dispatch and guest-to-host helper calls.
 3. Execution cost of generated host code.
-4. Guest memory access helpers, register/state synchronization and ABI glue.
+4. Guest memory access helpers, register synchronization and ABI glue.
 
 These are not interchangeable. The project is based on static recompilation; it is unsafe to assume that the dominant runtime cost is repeatedly translating guest instructions. Historical profile notes describe memory access and arithmetic in generated guest code, alongside renderer handoff and recorder work. A profile must attribute time to each category before prioritizing it.
 
