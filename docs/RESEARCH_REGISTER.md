@@ -16,7 +16,7 @@ This document separates measured observations from estimates and hypotheses. His
 | PS4 hitch watcher checks for a missing present for at least 300 ms after 900 presents, with a 20 s sampling cooldown | Confirmed in inspected source | `Ps5HitchWatch()` in `windowed_app_main_sdl.cpp`; see [diagnostics guide](PS4_DIAGNOSTICS_AND_TRACE.md) |
 | PS4 hang monitor checks registered waits and can request up to two thread snapshots at nominal 30 s / 60 s no-present ticks | Confirmed in inspected source | `Ps5DiagMonitor()` in `windowed_app_main_sdl.cpp`; see [diagnostics guide](PS4_DIAGNOSTICS_AND_TRACE.md) |
 | Direct guest-trace writers use `/data/LibertyRecomp/logs/gta4-guest-trace.txt` | Confirmed for inspected direct-write call sites only | `memory_ps4.cpp`, selected `graphics_system.cpp` paths |
-| `SampleAllThreads()` conditionally forwards text to `g_trace_sink` | Confirmed; sink destination unresolved | `ps5_diag.cpp`; registration and destination still require verification |
+| `SampleAllThreads()` conditionally forwards text to `g_trace_sink` | Confirmed; pointer starts null, setter exists, but no setter caller appeared in the recursive search of `glue/rexglue-sdk-main/src`; full-repository registration remains unresolved | `ps5_diag.cpp`; search scope and destination must be verified |
 | Repository PS4 config sets `ps4_cpu_sampler = false` | Confirmed as a file value; effective console override unverified | `ps4/configs/native.toml` |
 
 ## PS4 diagnostics interpretation
