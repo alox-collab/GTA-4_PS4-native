@@ -21,8 +21,11 @@ A 30 FPS frame has 33.33 ms available; a 60 FPS frame has 16.67 ms. The full fra
 - Record console model/revision, firmware/runtime, config hash, save, start location, route, scene and run duration.
 - Capture at least three normal runs and a separate profiling run.
 - Report frame-time distribution, average/median FPS, 1% low or equivalent long-frame metric, render-thread time, handoff time, recorder time, GPU wait, memory and audio gaps.
+- Preserve the general REX log and the separate guest trace for diagnostic runs; record their exact paths and the tested build/config identity.
+- Distinguish short-hitch snapshots, prolonged-hang snapshots, periodic CPU sampling and the native renderer profiler. Record which mechanism was enabled and its likely instrumentation overhead.
+- Verify the active console config rather than assuming that a repository TOML value is the effective runtime value.
 
-**Gate:** do not tune until the baseline can be reproduced and profiles are symbolized against the exact ELF from the tested EBOOT.
+**Gate:** do not tune until the baseline can be reproduced and profiles are symbolized against the exact ELF from the tested EBOOT. Do not treat a watchdog snapshot as a normal performance profile.
 
 ### Phase 1 — Low-risk hot-path cleanup
 
