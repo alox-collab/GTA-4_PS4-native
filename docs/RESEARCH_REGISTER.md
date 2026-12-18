@@ -1,0 +1,73 @@
+# Research and evidence register
+
+This document separates measured observations from estimates and hypotheses. Historical measurements are tied to their original build and test conditions; they are not automatically the current baseline.
+
+## Current repository facts
+
+| Item | Status | Evidence location |
+|---|---|---|
+| Native PS4 build target exists | Confirmed in source/docs | `ps4/CMakeLists.txt`, `ps4/BUILD.md` |
+| PS4 target uses AMD Jaguar `btver2` and disables AVX | Confirmed in build configuration | `ps4/CMakeLists.txt` |
+| PS4 target uses Graine/ReXGlue and Vulkan/RADV | Confirmed in build configuration | `ps4/CMakeLists.txt`, `.github/workflows/ps4.yml` |
+| CI downloads pinned SDK, DXC, OpenSSL and builds module stubs | Confirmed in workflow | `.github/workflows/ps4.yml` |
+| Package safety requires Orbis EBOOT, not host ELF | Confirmed project rule | `AGENTS.md`, `ps4/BUILD.md` |
+| Xbox 360 game data must remain outside the package | Confirmed project rule | `AGENTS.md`, `ps4/BUILD.md` |
+| Controller feature documentation exists | Confirmed | `docs/SONY_CONTROLLER_FEATURES.md` |
+
+## Historical console/profile observations
+
+The dated PS4 handoff and renderer-rework documents describe prior console runs and symbolized profiles. Treat them as historical engineering evidence and always check the exact build identifier before reusing a result.
+
+- Earlier field reports describe approximately 15–20 FPS in demanding scenes. Scene complexity, configuration and capture method affect the result.
+- A 720p experiment was reported with no meaningful FPS change in that test, suggesting that reducing pixel workload alone did not remove the limiting CPU work. This does not prove that the GPU is never limiting.
+- Historical profiles identified substantial costs in the render-thread/handoff path and the Vulkan recorder.
+- The renderer scope note reports recorder time around 40–50 ms in a demanding capture and render-thread game/handoff work in the same general range. These are capture-specific observations, not universal constants.
+- The renderer note reports that faster `memcmp` and spin-lock changes did not produce an FPS improvement in the tested runs. Spin locks reduced some lock overhead but shifted more waiting onto the recorder.
+- A previous renderer-rework plan estimated that more invasive worker preparation and state-command elimination might move some runs toward roughly 27–30 FPS. The note says this was an estimate from profile shares; the full prototype was not implemented or validated. Do not advertise this as an achieved result.
+- Historical console handoff notes report a clean package that installed and loaded into gameplay. Re-run the current build and package before treating that as current release validation.
+
+## Translation / recompiler question
+
+The phrase "translation cost" can refer to several different things:
+1. Offline/static recompilation or code generation.
+2. Runtime dispatch and guest-to-host helper calls.
+3. Execution cost of generated host code.
+4. Guest memory access helpers, register/state synchronization and ABI glue.
+
+These are not interchangeable. The project is based on static recompilation; it is unsafe to assume that the dominant runtime cost is repeatedly translating guest instructions. Historical profile notes describe memory access and arithmetic in generated guest code, alongside renderer handoff and recorder work. A profile must attribute time to each category before prioritizing it.
+
+## Hypotheses requiring fresh measurement
+
+| Hypothesis | Why investigate | Required evidence |
+|---|---|---|
+| Generated guest code spends significant time in memory helpers | Jaguar CPU and historical code-profile notes | Matched ELF profile, per-function samples and memory helper attribution |
+| Per-command handoff is a major frame cost | Historical capture-split measurements | Current same-build capture with command counts and handoff timers |
+| Recorder preparation can move to worker | Worker historically had spare capacity in one capture | Queue/wait timeline, worker saturation, data lifetime and ordering proof |
+| Redundant state commands can be removed | Many state commands were observed per frame in historical scope note | Equivalence proof against device state, render tests and command counts |
+| ThinLTO may improve generated/native code | General compiler possibility | Toolchain support, link resource use, binary correctness and console A/B test |
+| Memory/streaming stalls affect frame pacing | GTA IV asset workload | Allocation/streaming telemetry and correlated long-frame traces |
+| 60 FPS is feasible on PS4 Fat | User's stretch goal | End-to-end frame budget at 16.67 ms in demanding scenes |
+
+## Rejected or inconclusive directions
+
+- Lowering resolution alone did not materially improve FPS in one historical test; repeat only if GPU evidence changes.
+- Increasing CPU core count/using the seventh core did not materially improve the cited historical test.
+- Faster memory comparison did not improve FPS in the cited test because the worker was not the pacing limit.
+- Spin locks reduced lock cost but did not improve FPS in the cited test.
+- Audio scheduling changes can trade audio continuity against CPU time available to rendering; evaluate independently.
+- Do not repeat these experiments without a new hypothesis, a changed workload, or new measurements.
+
+## Evidence labels
+
+Use these labels in issues and reports:
+- **Measured:** captured on identified hardware with exact build/config and repeatable procedure.
+- **Observed once:** real observation, but insufficient repetitions or controls.
+- **Profile-derived:** inferred from matched symbols and a recorded profile.
+- **Estimated:** arithmetic or extrapolation from profile shares; not a runtime result.
+- **Hypothesis:** plausible explanation awaiting measurement.
+- **Unverified port:** code or result from another platform/branch not yet tested on PS4.
+- **Rejected in tested conditions:** no benefit or regression in a specified experiment; not a universal proof.
+
+## Required citation inside project reports
+
+Every performance claim should include the source commit, build ID, EBOOT hash, matching ELF hash, console model, firmware/runtime, config hash, scene, run count, capture mode and raw log/profile location. If any of these are missing, downgrade the claim's evidence label.
