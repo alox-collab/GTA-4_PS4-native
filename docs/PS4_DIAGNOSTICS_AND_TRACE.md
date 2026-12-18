@@ -13,7 +13,7 @@ This document explains which diagnostics are available, what triggers them, wher
 | REX application log | General application logging; historical handoff notes describe rotation under `/data/Liberty Recompiled/logs/`. | Rotation can discard older entries. Do not rely on it as the only copy of high-volume or time-correlated trace data. |
 | Guest trace file | Direct PS4 trace writers in the inspected source append to `/data/LibertyRecomp/logs/gta4-guest-trace.txt`. | This is a separate path from the general REX log. Not every diagnostic function is proven to write here. |
 | klog / system output | Separate system-level diagnostic channel. | It does not contain all title/application output. |
-| Conditional ps5diag trace sink | `SampleAllThreads()` writes to `g_trace_sink` when that callback is non-null. | The callback's registration and destination were not established by the excerpts in this audit. Do not assume its output is the guest trace file until the sink setup is verified. |
+| Conditional ps5diag trace sink | `g_trace_sink` is initialized to `nullptr`; `SetTraceSink()` assigns it; `SampleAllThreads()` forwards its anchor and per-thread stack lines only when the pointer is non-null. | A recursive search of `glue/rexglue-sdk-main/src` found the definition and uses but no call site for `SetTraceSink(...)`. This search scope does not prove that no registration exists elsewhere in the full repository or in generated/platform code. Until a caller is found, treat stack mirroring into the direct guest trace as unverified. |
 
 ### Direct guest-trace writes observed
 
@@ -111,7 +111,9 @@ Before enabling a profiler, inspect the active config and policy, identify the e
 
 The following points remain unverified by the excerpts reviewed so far:
 
-- Where `g_trace_sink` is registered and whether its destination is exactly `gta4-guest-trace.txt`.
+- Whether `SetTraceSink(...)` is called anywhere outside the searched `glue/rexglue-sdk-main/src` tree (for example in another repository directory, platform-specific integration, generated code or a linked component).
+- If a registration caller exists, what callback it installs and whether that callback writes to `/data/LibertyRecomp/logs/gta4-guest-trace.txt`.
+- Whether `SampleAllThreads()` stack lines are mirrored to the direct guest trace at runtime; the current source search has not established this.
 - The exact effective `ps5_hang_reports` value on the console for a given package/config.
 - The exact config file loaded by the tested console build and whether it overrides `ps4_cpu_sampler`.
 - Whether every diagnostic message emitted by `SampleAllThreads()` is mirrored to the trace sink or only to the REX logger.
@@ -124,7 +126,7 @@ Do not fill these gaps by inference. Resolve them from the active source revisio
 The audit excerpts identify these source locations (line numbers can move as the source changes):
 
 - `glue/rexglue-sdk-main/src/ui/windowed_app_main_sdl.cpp`: `Ps5HitchWatch()`, `Ps5DiagMonitor()`, `ps5_hang_reports`.
-- `glue/rexglue-sdk-main/src/core/ps5_diag.cpp`: `SampleAllThreads()`, stack sampling and conditional `g_trace_sink` use.
+- `glue/rexglue-sdk-main/src/core/ps5_diag.cpp`: `g_trace_sink` null initialization, `SetTraceSink()` setter, and conditional forwarding in `SampleAllThreads()`. No setter caller was present in the searched `glue/rexglue-sdk-main/src` results.
 - `glue/rexglue-sdk-main/src/core/memory_ps4.cpp`: direct guest trace writer and memory diagnostics.
 - `glue/rexglue-sdk-main/src/graphics/gta4_native/graphics_system.cpp`: selected direct guest-trace writes and renderer diagnostics.
 - `glue/rexglue-sdk-main/src/ui/windowed_app_main_sdl.cpp`: `Ps4Profiler()` and `ps4_cpu_sampler`.
