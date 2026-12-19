@@ -100,3 +100,14 @@ The handoff describes the analysis as using debug-line objects for hot files and
 ## Evidence boundary
 
 This document records a source audit and historical notes. It does not claim that the store guard is active in the current console binary, that the explicit trace checks are a major bottleneck, or that removing either mechanism improves FPS. Any runtime claim requires the exact tested build and matched symbols.
+
+
+## Addendum — generated-shard overrides found on 2026-12-20
+
+A follow-up local Jupyter/Python scan inspected the `REX_STORE_U32` override context in all 89 generated `gta4_recomp.*.cpp` shards. It classified 87 overrides as unconditional, one (shard 2) inside `REX_PS4_STORE_GUARD`, and one (shard 70) inside `REX_PS4_GUEST_MEMORY_TRACE`. All 89 override bodies contained the textual token `0x8285e000u`.
+
+This adds an important qualification to the header-only analysis above: generated shard-local `#undef` / `#define` blocks can replace the macro after `gta4_init.h` is included. Therefore, the conditional guard in the header alone does not establish the effective macro definition for every generated translation unit.
+
+The classification is provisional. The scan tracks conditional nesting but does not fully evaluate all preprocessor expressions. It does not prove which branch is active in the exact PS4 build, whether the comparisons survive optimization, how often the affected stores execute, or whether they affect frame time. See [the generated-shard macro audit](GENERATED_STORE_MACRO_SHARD_AUDIT.md) for the full inventory, representative patterns and required verification steps.
+
+No generated source, executable source, build configuration or runtime behaviour was changed.
