@@ -42,6 +42,7 @@ Investigate only profile-confirmed work:
 Profile guest-code execution separately from host renderer work:
 - Count guest instructions/calls and characterize hot functions.
 - Inspect generated PPC-to-host code, memory access helpers, register synchronization and call-site save/restore.
+- Audit generated memory macros together with their compile-time feature gates; source occurrence counts are not runtime execution counts.
 - Audit aliasing, alignment and memory access fast paths for correctness before changing them.
 - Evaluate compiler flags and LTO in isolated build variants.
 - Compare code size, compile/link memory, instruction counts where available, frame-time percentiles and stability.
