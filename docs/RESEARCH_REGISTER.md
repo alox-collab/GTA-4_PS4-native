@@ -18,7 +18,7 @@ This document separates measured observations from estimates and hypotheses. His
 | Direct guest-trace writers use `/data/LibertyRecomp/logs/gta4-guest-trace.txt` | Confirmed for inspected direct-write call sites only | `memory_ps4.cpp`, selected `graphics_system.cpp` paths |
 | `SampleAllThreads()` conditionally forwards text to `g_trace_sink` | Confirmed; pointer starts null, setter exists, but no setter caller appeared in the recursive search of `glue/rexglue-sdk-main/src`; full-repository registration remains unresolved | `ps5_diag.cpp`; search scope and destination must be verified |
 | Repository PS4 config sets `ps4_cpu_sampler = false` | Confirmed as a file value; effective console override unverified | `ps4/configs/native.toml` |
-| PS4 generated-store guard is compile-time opt-in in the current generated header | Confirmed source condition; effective definition for a particular EBOOT must be checked in its compile command | `generated/gta4_init.h`, [store-guard audit](RECOMPILER_STORE_GUARD_AUDIT.md) |
+| Generic PS4 generated-store guard is compile-time opt-in in `gta4_init.h` | Confirmed for the generic header only; 87 generated shards separately redefine `REX_STORE_U32` outside the tracked conditional blocks | `generated/gta4_init.h`, generated-shard inventory, [store-guard audit](RECOMPILER_STORE_GUARD_AUDIT.md) |
 
 ## PS4 diagnostics interpretation
 
@@ -53,6 +53,17 @@ These are not interchangeable. The project is based on static recompilation; it 
 A local UCRT64 source inventory collected at checkout `6752338` reported 182,634 textual `REX_STORE_U32(` occurrences across generated shards. This is not a dynamic store count and must not be used as a per-frame frequency estimate. The current generated header gates the two-range PS4 store guard behind `REX_PS4_STORE_GUARD`; the normal macro branch does not contain those two range comparisons. Verify the effective compile definition for the exact PS4 build before assigning any runtime cost.
 
 The historical handoff also records a line-level classification of hot guest-code samples: memory access ~36%, arithmetic 23%, compare/branch 9%, calls 9%, stack 5%, call-site register synchronization ~7%, and LR 2.6%. This was derived from debug-line objects in a historical run and is not a current whole-frame profile. See [recompiler CPU analysis](RECOMPILER_CPU_ANALYSIS.md) and [the store-guard audit](RECOMPILER_STORE_GUARD_AUDIT.md).
+
+### 2026-12-20 generated-shard macro follow-up
+
+A separate Jupyter/Python scan classified all 89 `gta4_recomp.*.cpp` shards by the preprocessor context around their `REX_STORE_U32` override:
+
+- 87 shard overrides were classified as unconditional by the scan's tracked preprocessor nesting.
+- One override (shard 2) was under `REX_PS4_STORE_GUARD`.
+- One override (shard 70) was under `REX_PLATFORM_PS4 && REX_PS4_GUEST_MEMORY_TRACE`.
+- Each shard's relevant macro body contained the textual `0x8285e000u` range expression.
+
+This reveals a source-level override layer not captured by inspecting `gta4_init.h` alone. It does **not** establish that all 87 overrides are active in the PS4 build, that their checks survive compiler optimization, that the in-range calls execute during gameplay, or that they materially affect frame time. The scan's conditional parser is approximate and does not fully evaluate `#elif` expressions or compiler definitions. The generator/template or patch step that produced these shard-level overrides has not yet been located. See [the updated store-guard audit](RECOMPILER_STORE_GUARD_AUDIT.md).
 
 ## Hypotheses requiring fresh measurement
 
