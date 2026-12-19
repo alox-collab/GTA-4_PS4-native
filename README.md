@@ -14,6 +14,7 @@ This is an engineering project, not a claim that a particular frame rate has alr
 
 ## Current status
 
+- **Active investigation — 2026-12-20:** a source-level inventory of all 89 generated recompilation shards found per-shard `REX_STORE_U32` macro overrides in 87 shards. This refines the earlier header-only Store Guard audit; see the updated [generated-store guard audit](docs/RECOMPILER_STORE_GUARD_AUDIT.md). The finding is not yet a measured runtime cost or FPS result, and no executable source has been changed.
 - Native PS4 target and packaging workflow exist.
 - The PS4 build uses the Graine/ReXGlue application with the Orbis RADV/Vulkan bundle.
 - The PS4 target is compiled for AMD Jaguar (btver2); the platform-specific build instructions and toolchain checks are in [ps4/BUILD.md](ps4/BUILD.md).
