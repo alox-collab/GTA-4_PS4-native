@@ -22,6 +22,7 @@ This is an engineering project, not a claim that a particular frame rate has alr
 - The repository contains console handoff notes, profiling results, renderer investigation notes, and package safety rules.
 - Earlier console reports describe roughly 15–20 FPS in demanding scenes, but this is historical, scene-dependent evidence—not a newly measured universal baseline.
 - Previous profiling found substantial CPU work in both the game render/handoff path and the Vulkan recorder. A renderer rework proposal estimated possible gains, but the high-risk work packages were not implemented or validated as a complete prototype.
+- **Active investigation (2026-12-20):** a source-level scan classified the `REX_STORE_U32` overrides in all 89 generated shards: 87 were classified as unconditional, one under `REX_PS4_STORE_GUARD`, and one under `REX_PS4_GUEST_MEMORY_TRACE`. This is a source finding—not proof of emitted machine instructions or runtime cost. See [the generated-shard audit](docs/GENERATED_STORE_MACRO_SHARD_AUDIT.md).
 
 **Current measured facts, estimates, and open hypotheses are deliberately separated.** See [the evidence register](docs/RESEARCH_REGISTER.md).
 
@@ -52,7 +53,8 @@ At 30 FPS the frame budget is 33.33 ms; at 60 FPS it is 16.67 ms. The CPU-side w
 - [Project roadmap](docs/PROJECT_ROADMAP.md) — staged goals, priorities and stop/go gates.
 - [Research register](docs/RESEARCH_REGISTER.md) — what is measured, estimated, unverified or rejected.
 - [Recompiler and CPU analysis](docs/RECOMPILER_CPU_ANALYSIS.md) — guest-code translation versus runtime execution costs.
-- [PS4 generated-store guard audit](docs/RECOMPILER_STORE_GUARD_AUDIT.md) — source-count limits, compile-time guard gating and historical evidence.
+- [PS4 generated-store guard audit](docs/RECOMPILER_STORE_GUARD_AUDIT.md) — header-level store-guard gating and historical evidence.
+- [Generated-shard macro audit](docs/GENERATED_STORE_MACRO_SHARD_AUDIT.md) — 89-shard source classification and the next verification steps.
 - [Benchmark protocol](docs/BENCHMARK_PROTOCOL.md) — controlled console testing and evidence requirements.
 - [PS4 diagnostics and trace guide](docs/PS4_DIAGNOSTICS_AND_TRACE.md) — hitch/hang watchers, thread sampling, output channels and open verification items.
 - [Reference repositories](docs/REFERENCE_REPOSITORIES.md) — how upstream and related projects are used.
